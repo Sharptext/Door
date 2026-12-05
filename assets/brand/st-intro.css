@@ -38,7 +38,7 @@ html.st-intro.st-intro-reveal .hero .lede:not(.on-scroll) { opacity: 1; transiti
 .sti-node.sti-on { fill: #C2412D; }
 #st-intro.sti-ready .sti-node { opacity: 1; }
 
-/* The logo that forms in the middle of the screen, and "Architecture for learning" beneath it */
+/* The logo that forms in the middle of the screen, and "Learning for change" beneath it */
 .sti-lockup { position: absolute; left: 0; top: 0; }
 .sti-lockup .st-logo { font-size: clamp(52px, 8vw, 100px); transform-origin: 0 0; }
 .sti-lockup .st-logo__symbol { opacity: 0; }
