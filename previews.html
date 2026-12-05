@@ -56,9 +56,10 @@
   </div>
 </header>
 <main class="wrap">
-  <p class="note">Every version of the site that isn't live yet, newest first. Each one is compared with the live site. <button type="button" id="refresh">Refresh</button></p>
+  <p class="note">Every version of the site that isn't live yet, highest number (newest) first. Each one is compared with the live site. <button type="button" id="refresh">Refresh</button></p>
   <div id="list"><p class="note">Loading…</p></div>
   <details id="same-box" hidden><summary>Same as the live site</summary><div id="same"></div></details>
+  <details id="other-box" hidden><summary>Other branches</summary><div id="other"></div></details>
 </main>
 <script>
   var REPO = 'Sharptext/Door', LIVE = 'main', WORKER = 'door', SUB = 'lucian-cosinschi.workers.dev';
@@ -112,11 +113,16 @@
     var list = document.getElementById('list');
     list.innerHTML = '<p class="note">Loading…</p>';
     get('/branches?per_page=100').then(function (branches) {
-      branches = branches.filter(function (b) { return b.name !== LIVE; });
+      // Options are named v<number>-<what it is>; the highest number is the newest. Other branches
+      // (old names, Claude's working branch) are listed separately, without details.
+      var num = function (n) { var m = /^v(\d+)-/.exec(n); return m ? +m[1] : -1; };
+      var others = branches.filter(function (b) { return b.name !== LIVE && num(b.name) < 0 && !/^claude\//.test(b.name); });
+      branches = branches.filter(function (b) { return num(b.name) >= 0; }).sort(function (a, b) { return num(b.name) - num(a.name); });
+      document.getElementById('other-box').hidden = !others.length;
+      document.getElementById('other').innerHTML = others.map(function (b) { return '<p class="note">' + esc(b.name) + ' — old name, not numbered; can be deleted on GitHub</p>'; }).join('');
       var state = branches.map(function (b) { return { b: b, d: null, err: null }; });
       function paint() {
-        var open = state.filter(function (x) { return !x.d || x.d.ahead > 0; })
-          .sort(function (x, y) { return new Date((y.d || {}).updated || 0) - new Date((x.d || {}).updated || 0); });
+        var open = state.filter(function (x) { return !x.d || x.d.ahead > 0; });
         var same = state.filter(function (x) { return x.d && x.d.ahead === 0; });
         list.innerHTML = open.length ? open.map(function (x) { return card(x.b, x.d, x.err); }).join('') : '<p class="note">No previews right now: every branch matches the live site.</p>';
         document.getElementById('same-box').hidden = !same.length;

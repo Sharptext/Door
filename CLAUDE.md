@@ -8,7 +8,8 @@ Live at sharptext.org via GitHub Pages, which publishes `main`.
 - Work on a branch. Every pushed branch gets a Cloudflare preview (Worker `door`):
   `https://<branch>-door.lucian-cosinschi.workers.dev` (slashes in branch names become dashes).
   Give the user that link; they review it themselves.
-- To compare options, push one branch per option (`option-a`, `option-b`) and give one link each.
+- Name every option branch `v<number>-<what-it-is>` (e.g. `v6-shorter-hero`): the next free number,
+  lowercase, a few words. One branch per option; give the user one preview link each.
 - Going live = open a PR from the chosen branch into `main` and merge it, only after the user's go.
 - `previews.html` lists every branch with its preview link, dates and commit messages, read live from GitHub.
   So write commit messages as plain summaries of what changed: they are what the user reads there.

@@ -9,3 +9,5 @@ CLAUDE.md
 wrangler.jsonc
 CNAME
 .nojekyll
+# The index of previews lives on sharptext.org only
+previews.html
