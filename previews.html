@@ -63,78 +63,75 @@
 <script>
   var REPO = 'Sharptext/Door', LIVE = 'main', WORKER = 'door', SUB = 'lucian-cosinschi.workers.dev';
   var API = 'https://api.github.com/repos/' + REPO;
-  var CACHE = 'st-previews-v1', TTL = 5 * 60 * 1000;   // GitHub allows 60 anonymous requests an hour
+  // GitHub allows 60 anonymous requests an hour. The branch list is one request; the details of a
+  // version are fetched once and kept, keyed by its latest commit, so they are only asked for again
+  // when that version changes.
+  var KEY = 'st-previews-v2';
 
   function previewUrl(branch) { return 'https://' + branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + WORKER + '.' + SUB; }
-  function fmt(d) { return new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function fmt(d) { return d ? new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '?'; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function get(path) { return fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then(function (r) { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }); }
+  function get(path) { return fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? 'GitHub is limiting requests for an hour or less' : r.status + ' ' + r.statusText); return r.json(); }); }
+  function store() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} }
 
-  function load() {
-    return get('/branches?per_page=100').then(function (branches) {
-      return Promise.all(branches.filter(function (b) { return b.name !== LIVE; }).map(function (b) {
-        return Promise.all([
-          get('/compare/' + LIVE + '...' + encodeURIComponent(b.name)),
-          get('/commits/' + b.commit.sha + '/check-runs').catch(function () { return { check_runs: [] }; })
-        ]).then(function (r) {
-          var cmp = r[0], run = (r[1].check_runs || []).filter(function (c) { return /Workers Builds/.test(c.name); })[0];
-          var commits = cmp.commits || [];
-          return {
-            name: b.name, ahead: cmp.ahead_by, behind: cmp.behind_by,
-            created: commits.length ? commits[0].commit.author.date : null,
-            updated: commits.length ? commits[commits.length - 1].commit.committer.date : null,
-            changes: commits.slice().reverse().map(function (c) {
-              var lines = c.commit.message.split('\n'), body = [];
-              for (var i = 1; i < lines.length; i++) { if (/^(Co-Authored-By|Claude-Session):/.test(lines[i])) break; body.push(lines[i]); }
-              return { title: lines[0], body: body.join(' ').replace(/\s+/g, ' ').trim() };
-            }),
-            files: (cmp.files || []).map(function (f) { return f.filename; }),
-            status: run ? (run.status !== 'completed' ? 'building' : run.conclusion) : 'none'
-          };
-        });
-      }));
+  function details(name, sha) {
+    var st = store();
+    if (st[name] && st[name].sha === sha) return Promise.resolve(st[name]);
+    return get('/compare/' + LIVE + '...' + encodeURIComponent(name)).then(function (cmp) {
+      var commits = cmp.commits || [];
+      var d = {
+        sha: sha, ahead: cmp.ahead_by, behind: cmp.behind_by,
+        created: commits.length ? commits[0].commit.author.date : null,
+        updated: commits.length ? commits[commits.length - 1].commit.committer.date : null,
+        changes: commits.slice().reverse().map(function (c) {
+          var lines = c.commit.message.split('\n'), body = [];
+          for (var i = 1; i < lines.length; i++) { if (/^(Co-Authored-By|Claude-Session):/.test(lines[i])) break; body.push(lines[i]); }
+          return { title: lines[0], body: body.join(' ').replace(/\s+/g, ' ').trim() };
+        }),
+        files: (cmp.files || []).map(function (f) { return f.filename; })
+      };
+      var s2 = store(); s2[name] = d; save(s2);
+      return d;
     });
   }
 
-  function badge(s) {
-    if (s === 'success') return '<span class="badge b-ok">Ready</span>';
-    if (s === 'building') return '<span class="badge b-wait">Building</span>';
-    if (s === 'none') return '<span class="badge b-wait">No preview yet</span>';
-    return '<span class="badge b-fail">Build ' + esc(s) + '</span>';
+  function card(b, d, err) {
+    var url = previewUrl(b.name);
+    var h = '<article class="card"><div class="top"><span class="name">' + esc(b.name) + '</span>' +
+      '<a class="url" href="https://github.com/' + REPO + '/commit/' + b.commit.sha + '" target="_blank" rel="noopener">build status</a></div>' +
+      '<div class="url"><a href="' + url + '" target="_blank" rel="noopener">' + url.replace('https://', '') + '</a></div>';
+    if (!d) return h + '<div class="meta">' + (err ? 'Details unavailable right now (' + esc(err) + '). The link above works.' : 'Loading details…') + '</div></article>';
+    return h + '<div class="meta">Created ' + fmt(d.created) + ' · Last updated ' + fmt(d.updated) +
+      (d.behind ? ' · ' + d.behind + ' newer change' + (d.behind > 1 ? 's' : '') + ' on the live site since' : '') + '</div>' +
+      '<ol class="changes">' + d.changes.map(function (c) { return '<li><b>' + esc(c.title) + '</b>' + (c.body ? '<span>' + esc(c.body) + '</span>' : '') + '</li>'; }).join('') + '</ol>' +
+      '<p class="files">Files changed: ' + esc(d.files.join(', ')) + ' · <a href="https://github.com/' + REPO + '/compare/' + LIVE + '...' + encodeURIComponent(b.name) + '" target="_blank" rel="noopener">see the exact changes</a></p></article>';
   }
 
-  function render(items) {
-    var open = items.filter(function (i) { return i.ahead > 0; }).sort(function (a, b) { return new Date(b.updated) - new Date(a.updated); });
-    var same = items.filter(function (i) { return i.ahead === 0; });
-    document.getElementById('list').innerHTML = open.length ? open.map(function (i) {
-      var url = previewUrl(i.name);
-      return '<article class="card"><div class="top"><span class="name">' + esc(i.name) + '</span>' + badge(i.status) + '</div>' +
-        '<div class="url"><a href="' + url + '" target="_blank" rel="noopener">' + url.replace('https://', '') + '</a></div>' +
-        '<div class="meta">Created ' + fmt(i.created) + ' · Last updated ' + fmt(i.updated) +
-        (i.behind ? ' · <span title="The live site has changed since this was made">' + i.behind + ' newer change' + (i.behind > 1 ? 's' : '') + ' on the live site</span>' : '') + '</div>' +
-        '<ol class="changes">' + i.changes.map(function (c) { return '<li><b>' + esc(c.title) + '</b>' + (c.body ? '<span>' + esc(c.body) + '</span>' : '') + '</li>'; }).join('') + '</ol>' +
-        '<p class="files">Files changed: ' + esc(i.files.join(', ')) + ' · <a href="https://github.com/' + REPO + '/compare/' + LIVE + '...' + encodeURIComponent(i.name) + '" target="_blank" rel="noopener">see the exact changes</a></p></article>';
-    }).join('') : '<p class="note">No previews right now: every branch matches the live site.</p>';
-    var box = document.getElementById('same-box');
-    box.hidden = !same.length;
-    document.getElementById('same').innerHTML = same.map(function (i) { return '<p class="note">' + esc(i.name) + ' — nothing different from the live site</p>'; }).join('');
-  }
-
-  function show(force) {
-    var cached = null;
-    try { cached = JSON.parse(localStorage.getItem(CACHE)); } catch (e) {}
-    if (!force && cached && Date.now() - cached.at < TTL) return render(cached.items);
-    document.getElementById('list').innerHTML = '<p class="note">Loading…</p>';
-    load().then(function (items) {
-      try { localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), items: items })); } catch (e) {}
-      render(items);
+  function show() {
+    var list = document.getElementById('list');
+    list.innerHTML = '<p class="note">Loading…</p>';
+    get('/branches?per_page=100').then(function (branches) {
+      branches = branches.filter(function (b) { return b.name !== LIVE; });
+      var state = branches.map(function (b) { return { b: b, d: null, err: null }; });
+      function paint() {
+        var open = state.filter(function (x) { return !x.d || x.d.ahead > 0; })
+          .sort(function (x, y) { return new Date((y.d || {}).updated || 0) - new Date((x.d || {}).updated || 0); });
+        var same = state.filter(function (x) { return x.d && x.d.ahead === 0; });
+        list.innerHTML = open.length ? open.map(function (x) { return card(x.b, x.d, x.err); }).join('') : '<p class="note">No previews right now: every branch matches the live site.</p>';
+        document.getElementById('same-box').hidden = !same.length;
+        document.getElementById('same').innerHTML = same.map(function (x) { return '<p class="note">' + esc(x.b.name) + ' — nothing different from the live site</p>'; }).join('');
+      }
+      paint();
+      state.forEach(function (x) {
+        details(x.b.name, x.b.commit.sha).then(function (d) { x.d = d; paint(); }, function (e) { x.err = e.message; paint(); });
+      });
     }).catch(function (e) {
-      if (cached) render(cached.items);
-      document.getElementById('list').insertAdjacentHTML('afterbegin', '<p class="note err">Couldn\'t reach GitHub just now (' + esc(e.message) + '). ' + (cached ? 'Showing the last saved list.' : 'Try again in a few minutes.') + '</p>');
+      list.innerHTML = '<p class="note err">Couldn\'t reach GitHub just now (' + esc(e.message) + '). Try again later, or see the <a href="https://github.com/' + REPO + '/branches">branches on GitHub</a>.</p>';
     });
   }
-  document.getElementById('refresh').addEventListener('click', function () { show(true); });
-  show(false);
+  document.getElementById('refresh').addEventListener('click', show);
+  show();
 </script>
 </body>
 </html>
