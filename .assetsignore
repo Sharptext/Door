@@ -1,0 +1,11 @@
+# Files in the repo that are not part of the website
+.git
+.github
+.wrangler
+node_modules
+tools
+README.md
+CLAUDE.md
+wrangler.jsonc
+CNAME
+.nojekyll

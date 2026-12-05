@@ -1,0 +1,10 @@
+// Cloudflare Worker that serves this static site, used for branch previews
+// (see CLAUDE.md). The live site is still GitHub Pages; nothing here changes it.
+{
+  "name": "door",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "not_found_handling": "404-page"
+  }
+}
