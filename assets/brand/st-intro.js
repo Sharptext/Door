@@ -7,9 +7,9 @@
      Each thread it picks up at those nodes thickens.
   3. The rest dims, and those three threads come together in the middle of the screen as
      the lines of the logo; the logo's own thread is woven through them, the wordmark
-     appears, and "Architecture for learning" appears beneath it.
+     appears, and "Learning for change" appears beneath it.
   4. It waits for the visitor (a scroll, click or key) or a few seconds, then the logo
-     moves up into the header, "Architecture for learning" moves to its place above
+     moves up into the header, "Learning for change" moves to its place above
      "knowing", and the page comes into view. The thread stays between the two words,
      the loom stays behind the page, and from "doing" the thread is drawn on down the
      page as it scrolls (st-loom.js).
@@ -80,7 +80,7 @@
   ov.id = 'st-intro';
   ov.setAttribute('aria-hidden', 'true');
   ov.innerHTML = '<div class="sti-lockup"><st-logo class="st-logo"><span class="st-logo__word">sharptext</span></st-logo></div>' +
-                 '<p class="sti-eyebrow">Architecture for learning</p>';
+                 '<p class="sti-eyebrow">Learning for change</p>';
   document.body.appendChild(ov);
   var lock = ov.querySelector('.sti-lockup'), logo = ov.querySelector('st-logo'), eyebrow = ov.querySelector('.sti-eyebrow');
   var svg = el('svg', { class: 'sti-svg', width: W, height: H }, null);
@@ -142,8 +142,8 @@
     st.line.el.setAttribute('stroke-width', lw * 2.4);
   }
 
-  // the logo, centred on screen, with "Architecture for learning" beneath it
-  // "Architecture for learning" is tucked right under the wordmark, aligned to its end,
+  // the logo, centred on screen, with "Learning for change" beneath it
+  // "Learning for change" is tucked right under the wordmark, aligned to its end,
   // and sized to run from its "p" to the last letter.
   function placeLockup() {
     var lr = logo.getBoundingClientRect();
