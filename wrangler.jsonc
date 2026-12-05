@@ -6,5 +6,7 @@
   "assets": {
     "directory": "./",
     "not_found_handling": "404-page"
-  }
+  },
+  // Branch previews (npx wrangler preview, run by Cloudflare for non-production branches)
+  "previews": {}
 }
