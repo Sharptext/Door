@@ -10,6 +10,8 @@ Live at sharptext.org via GitHub Pages, which publishes `main`.
   Give the user that link; they review it themselves.
 - To compare options, push one branch per option (`option-a`, `option-b`) and give one link each.
 - Going live = open a PR from the chosen branch into `main` and merge it, only after the user's go.
+- `previews.html` lists every branch with its preview link, dates and commit messages, read live from GitHub.
+  So write commit messages as plain summaries of what changed: they are what the user reads there.
 
 ## Keep it light (token use)
 - No screenshots, videos or frame-by-frame checks unless the user asks; the preview link is the check.

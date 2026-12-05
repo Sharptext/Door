@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Previews — Sharptext</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* A private index of the site's preview versions. Not linked from the site.
+     It lists every branch of the repository straight from GitHub, so new options
+     appear here on their own. The summaries are the branches' commit messages. */
+  :root { --ink:#16191D; --paper:#FFFFFF; --warm:#F5F4F0; --thread:#C2412D; --muted:#4A4F57; --line:#E4E3DE; --ok:#2E6B47; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--warm); color: var(--ink); font: 400 16px/1.55 'Schibsted Grotesk', 'Helvetica Neue', Arial, sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header { background: var(--paper); border-bottom: 1px solid var(--line); padding: 22px 0; }
+  header .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 24px; }
+  h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+  .links a, a { color: var(--ink); }
+  a:hover { color: var(--thread); }
+  .links { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+  main { padding: 26px 0 60px; }
+  .note { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+  button { font: 600 14px/1 inherit; padding: 9px 14px; border: 1px solid var(--ink); background: var(--paper); color: var(--ink); border-radius: 2px; cursor: pointer; }
+  button:hover { background: var(--ink); color: var(--paper); }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 2px; padding: 18px 20px; margin: 0 0 14px; }
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+  .name { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+  .url { font-size: 15px; word-break: break-all; }
+  .meta { color: var(--muted); font-size: 14px; margin: 4px 0 10px; }
+  .badge { display: inline-block; font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 2px 8px; border-radius: 2px; border: 1px solid currentColor; }
+  .b-ok { color: var(--ok); } .b-wait { color: var(--muted); } .b-fail { color: var(--thread); }
+  .changes { margin: 0; padding-left: 1.1em; }
+  .changes li { margin: 0 0 8px; }
+  .changes b { font-weight: 600; }
+  .changes span { display: block; color: var(--muted); font-size: 14.5px; }
+  .files { color: var(--muted); font-size: 13.5px; margin: 8px 0 0; }
+  details { margin-top: 26px; }
+  summary { cursor: pointer; font-weight: 600; }
+  .err { color: var(--thread); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Previews</h1>
+    <nav class="links">
+      <a href="https://sharptext.org/">Live site</a>
+      <a href="https://door.lucian-cosinschi.workers.dev/intro-lab.html">Intro lab</a>
+      <a href="https://github.com/Sharptext/Door/branches">Branches on GitHub</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <p class="note">Every version of the site that isn't live yet, newest first. Each one is compared with the live site. <button type="button" id="refresh">Refresh</button></p>
+  <div id="list"><p class="note">Loading…</p></div>
+  <details id="same-box" hidden><summary>Same as the live site</summary><div id="same"></div></details>
+</main>
+<script>
+  var REPO = 'Sharptext/Door', LIVE = 'main', WORKER = 'door', SUB = 'lucian-cosinschi.workers.dev';
+  var API = 'https://api.github.com/repos/' + REPO;
+  var CACHE = 'st-previews-v1', TTL = 5 * 60 * 1000;   // GitHub allows 60 anonymous requests an hour
+
+  function previewUrl(branch) { return 'https://' + branch.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '-' + WORKER + '.' + SUB; }
+  function fmt(d) { return new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function get(path) { return fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then(function (r) { if (!r.ok) throw new Error(r.status + ' ' + r.statusText); return r.json(); }); }
+
+  function load() {
+    return get('/branches?per_page=100').then(function (branches) {
+      return Promise.all(branches.filter(function (b) { return b.name !== LIVE; }).map(function (b) {
+        return Promise.all([
+          get('/compare/' + LIVE + '...' + encodeURIComponent(b.name)),
+          get('/commits/' + b.commit.sha + '/check-runs').catch(function () { return { check_runs: [] }; })
+        ]).then(function (r) {
+          var cmp = r[0], run = (r[1].check_runs || []).filter(function (c) { return /Workers Builds/.test(c.name); })[0];
+          var commits = cmp.commits || [];
+          return {
+            name: b.name, ahead: cmp.ahead_by, behind: cmp.behind_by,
+            created: commits.length ? commits[0].commit.author.date : null,
+            updated: commits.length ? commits[commits.length - 1].commit.committer.date : null,
+            changes: commits.slice().reverse().map(function (c) {
+              var lines = c.commit.message.split('\n'), body = [];
+              for (var i = 1; i < lines.length; i++) { if (/^(Co-Authored-By|Claude-Session):/.test(lines[i])) break; body.push(lines[i]); }
+              return { title: lines[0], body: body.join(' ').replace(/\s+/g, ' ').trim() };
+            }),
+            files: (cmp.files || []).map(function (f) { return f.filename; }),
+            status: run ? (run.status !== 'completed' ? 'building' : run.conclusion) : 'none'
+          };
+        });
+      }));
+    });
+  }
+
+  function badge(s) {
+    if (s === 'success') return '<span class="badge b-ok">Ready</span>';
+    if (s === 'building') return '<span class="badge b-wait">Building</span>';
+    if (s === 'none') return '<span class="badge b-wait">No preview yet</span>';
+    return '<span class="badge b-fail">Build ' + esc(s) + '</span>';
+  }
+
+  function render(items) {
+    var open = items.filter(function (i) { return i.ahead > 0; }).sort(function (a, b) { return new Date(b.updated) - new Date(a.updated); });
+    var same = items.filter(function (i) { return i.ahead === 0; });
+    document.getElementById('list').innerHTML = open.length ? open.map(function (i) {
+      var url = previewUrl(i.name);
+      return '<article class="card"><div class="top"><span class="name">' + esc(i.name) + '</span>' + badge(i.status) + '</div>' +
+        '<div class="url"><a href="' + url + '" target="_blank" rel="noopener">' + url.replace('https://', '') + '</a></div>' +
+        '<div class="meta">Created ' + fmt(i.created) + ' · Last updated ' + fmt(i.updated) +
+        (i.behind ? ' · <span title="The live site has changed since this was made">' + i.behind + ' newer change' + (i.behind > 1 ? 's' : '') + ' on the live site</span>' : '') + '</div>' +
+        '<ol class="changes">' + i.changes.map(function (c) { return '<li><b>' + esc(c.title) + '</b>' + (c.body ? '<span>' + esc(c.body) + '</span>' : '') + '</li>'; }).join('') + '</ol>' +
+        '<p class="files">Files changed: ' + esc(i.files.join(', ')) + ' · <a href="https://github.com/' + REPO + '/compare/' + LIVE + '...' + encodeURIComponent(i.name) + '" target="_blank" rel="noopener">see the exact changes</a></p></article>';
+    }).join('') : '<p class="note">No previews right now: every branch matches the live site.</p>';
+    var box = document.getElementById('same-box');
+    box.hidden = !same.length;
+    document.getElementById('same').innerHTML = same.map(function (i) { return '<p class="note">' + esc(i.name) + ' — nothing different from the live site</p>'; }).join('');
+  }
+
+  function show(force) {
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem(CACHE)); } catch (e) {}
+    if (!force && cached && Date.now() - cached.at < TTL) return render(cached.items);
+    document.getElementById('list').innerHTML = '<p class="note">Loading…</p>';
+    load().then(function (items) {
+      try { localStorage.setItem(CACHE, JSON.stringify({ at: Date.now(), items: items })); } catch (e) {}
+      render(items);
+    }).catch(function (e) {
+      if (cached) render(cached.items);
+      document.getElementById('list').insertAdjacentHTML('afterbegin', '<p class="note err">Couldn\'t reach GitHub just now (' + esc(e.message) + '). ' + (cached ? 'Showing the last saved list.' : 'Try again in a few minutes.') + '</p>');
+    });
+  }
+  document.getElementById('refresh').addEventListener('click', function () { show(true); });
+  show(false);
+</script>
+</body>
+</html>
